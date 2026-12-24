@@ -60,12 +60,7 @@ func (b *App) createTask(name string, params []string) error {
 		return err
 	}
 	// 仮タスクのXMLを書き換える
-	xml := string(o)
-	if strings.Contains(xml, "<Hidden>false</Hidden>") {
-		xml = strings.Replace(xml, "<Hidden>false</Hidden>", "<Hidden>true</Hidden>", 1)
-	} else {
-		xml = strings.Replace(xml, " <Settings>", " <Settings>\n<Hidden>true</Hidden>", 1)
-	}
+	xml := updateTaskXML(string(o))
 	fp, err := os.CreateTemp("", "twlauncher")
 	if err != nil {
 		return err
@@ -88,6 +83,34 @@ func (b *App) createTask(name string, params []string) error {
 	// 作成したタスクのXMLを確認したい時は以下をコメントアウト
 	// wails.LogDebug(b.ctx, fmt.Sprintf("create task out=%s", string(o)))
 	return nil
+}
+
+func updateTaskXML(xml string) string {
+	xml = setTaskSetting(xml, "Hidden", "true")
+	xml = setTaskSetting(xml, "ExecutionTimeLimit", "PT0S")
+	xml = setTaskSetting(xml, "DisallowStartIfOnBatteries", "false")
+	xml = setTaskSetting(xml, "StopIfGoingOnBatteries", "false")
+	return xml
+}
+
+func setTaskSetting(xml, tag, value string) string {
+	settingsStart := strings.Index(xml, "<Settings>")
+	settingsEnd := strings.Index(xml, "</Settings>")
+	if settingsStart == -1 || settingsEnd == -1 || settingsEnd <= settingsStart {
+		return xml
+	}
+	openTag := "<" + tag + ">"
+	closeTag := "</" + tag + ">"
+	section := xml[settingsStart:settingsEnd]
+	if start := strings.Index(section, openTag); start != -1 {
+		if end := strings.Index(section[start+len(openTag):], closeTag); end != -1 {
+			absStart := settingsStart + start
+			absEnd := absStart + len(openTag) + end + len(closeTag)
+			return xml[:absStart] + openTag + value + closeTag + xml[absEnd:]
+		}
+	}
+	insertPos := settingsStart + len("<Settings>")
+	return xml[:insertPos] + "\n    " + openTag + value + closeTag + xml[insertPos:]
 }
 
 func makeArg(params []string) string {
